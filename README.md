@@ -32,7 +32,7 @@ The signed-in dashboard can search for a manually selected main destination, sho
 
 The primary lot is marked FULL only if a fresh uploaded-image observation is at most 15 minutes old, has at least 8 classified bays, and no more than 20% uncertain bays, with zero vacant bays. Stale or low-quality results are shown as stale/unavailable instead of full. The maximum age is configurable with `PARKVISION_OCCUPANCY_MAX_AGE_SECONDS` (PowerShell default: `$env:PARKVISION_OCCUPANCY_MAX_AGE_SECONDS = '900'`). A still image remains an observation from its upload time, not a live occupancy feed.
 
-Administrators can approve overflow locations at **Settings ? Manage approved overflow lots**. Set `PARKVISION_ADMIN_USERNAME` to the username of an existing account before starting Flask. The admin form stores address/coordinates, capacity, manually verified vacant count and timestamp, operator-authorized approval, open/closed/unknown status, hours, cost notes, and restrictions in `data/overflow_facilities.json`. Only approved locations appear as overflow options. Counts older than the freshness window become unknown; current zero-vacancy facilities are omitted from navigation recommendations. The operator must explicitly authorize each facility; ordinary businesses are never assumed to allow public overflow parking.
+Administrators can approve overflow locations at **Settings → Manage approved overflow lots**. Set `PARKVISION_ADMIN_USERNAME` to the username of an existing account before starting Flask. The admin form stores address/coordinates, capacity, manually verified vacant count and timestamp, operator-authorized approval, open/closed/unknown status, hours, cost notes, and restrictions in `data/overflow_facilities.json`. Only approved locations appear as overflow options. Counts older than the freshness window become unknown; current zero-vacancy facilities are omitted from navigation recommendations. The operator must explicitly authorize each facility; ordinary businesses are never assumed to allow public overflow parking.
 
 Ranking weights are explicit: **verified availability** uses availability/drive/walk/cost weights of 60/15/10/15; **shortest drive** 10/70/10/10; **shortest walk** 25/10/55/10; **cheapest** 25/10/10/55. Route time is normalized over 60 minutes driving and 30 minutes walking; numeric known cost is normalized over 50 local-currency units. Missing travel time or cost gets a neutral score and is displayed as unknown. A recently verified vacant approved overflow lot receives the strongest availability score. Scores explain the preference but do not guarantee entry or a space on arrival.
 
@@ -48,7 +48,9 @@ Slot overlays are drawn from stored model boxes. A vacant bay can be selected fo
 python -m pytest -q
 ```
 
-Tests cover account security, occupancy saturation and freshness, overflow approval, recommendation scoring preferences, unknown prices, Google Maps key absence, and the existing authenticated routes. Live Places/Routes requests still require a valid restricted key and are not exercised without credentials.
+The app is built by `create_app()` and only when run (`python app.py` or `flask --app app run`); importing the modules, as the tests do, no longer loads the YOLO model or creates the data folders. The upload tests inject a stub detector, so no model weights are needed to run the suite.
+
+Tests cover account security (including sign-in lockout and safe post-login redirects), occupancy saturation and freshness, the full upload-to-result flow, per-user image privacy, overflow approval and form validation, recommendation scoring preferences, unknown prices, Google Maps key absence, storage recovery from damaged JSON files, detector class validation and duplicate-box handling, and the existing authenticated routes. Live Places/Routes requests still require a valid restricted key and are not exercised without credentials.
 
 ## Viva walkthrough
 
@@ -66,4 +68,5 @@ Tests cover account security, occupancy saturation and freshness, overflow appro
 - Park-and-ride, transit, and authorized drop-off suggestions are omitted until verified data is supplied.
 - The Maps key must be configured and restricted; live integration cannot be verified in a no-key environment. Google API requests may incur charges.
 - JSON locking is process-local. For a multi-process deployment, use a database with transactions. This project is intended for local demonstration, not public production hosting.
-- Session login throttling is intentionally basic. Deploying publicly requires a stronger rate limiter, HTTPS, secret management, and operational hardening.
+- Login throttling (8 failures per account name and 30 per client address within 15 minutes) lives in process memory, so it resets on restart and is not shared between workers. Deploying publicly requires a real rate limiter, HTTPS, secret management, and operational hardening.
+- Logout is a plain GET link; a POST-with-CSRF logout would be stricter.

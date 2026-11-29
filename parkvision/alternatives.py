@@ -5,8 +5,18 @@ FRESHNESS_SECONDS = 15 * 60
 MIN_CLASSIFIED_SPACES = 8
 MAX_UNCERTAIN_RATIO = 0.20
 
+# Ranking normalisation (documented in README): values at or beyond a cap score 0.
+DRIVE_MINUTES_CAP = 60
+WALK_MINUTES_CAP = 30
+COST_CAP = 50
+NEUTRAL_SCORE = .5          # used when a measurement is missing
+AVAILABILITY_VERIFIED = 1.0  # approved lot with a fresh verified vacant count
+AVAILABILITY_APPROVED = .45  # approved lot, availability not verified
+AVAILABILITY_PUBLIC = .2     # public map listing only
 
-def _timestamp(value):
+
+def parse_timestamp(value):
+    """Parse an ISO-8601 string to an aware UTC datetime; naive input is assumed UTC. None if invalid."""
     try:
         parsed = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
         return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
@@ -18,7 +28,7 @@ def occupancy_status(observation, now=None, freshness_seconds=FRESHNESS_SECONDS)
     """Classify one image observation; never infer live availability from old/weak data."""
     if not observation:
         return {'status': 'unavailable', 'reliable': False, 'reason': 'No parking analysis is available.', 'age_seconds': None}
-    timestamp = _timestamp(observation.get('timestamp'))
+    timestamp = parse_timestamp(observation.get('timestamp'))
     if timestamp is None:
         return {'status': 'unavailable', 'reliable': False, 'reason': 'The observation has no valid timestamp.', 'age_seconds': None}
     now = now or datetime.now(timezone.utc)
@@ -45,7 +55,7 @@ def facility_availability(facility, now=None, freshness_seconds=FRESHNESS_SECOND
         return {'status': 'unauthorized', 'reliable': False, 'reason': 'This facility is not approved for public overflow parking.'}
     if facility.get('operating_status') == 'closed':
         return {'status': 'closed', 'reliable': True, 'reason': 'The administrator marked this facility closed.'}
-    stamp = _timestamp(facility.get('occupancy_updated_at'))
+    stamp = parse_timestamp(facility.get('occupancy_updated_at'))
     vacant = facility.get('vacant_spaces')
     if stamp is None or vacant is None:
         return {'status': 'unknown', 'reliable': False, 'reason': 'No verified occupancy count is available.'}
@@ -65,6 +75,11 @@ PREFERENCE_WEIGHTS = {
 }
 
 
+def _normalized(value, cap):
+    """1.0 for zero, falling linearly to 0.0 at ``cap``; neutral when the value is unknown."""
+    return NEUTRAL_SCORE if value is None else max(0, 1 - float(value) / cap)
+
+
 def rank_facilities(facilities, preference='availability'):
     """Score approved/open candidates only; missing measurements stay neutral and visible."""
     weights = PREFERENCE_WEIGHTS.get(preference, PREFERENCE_WEIGHTS['availability'])
@@ -75,14 +90,17 @@ def rank_facilities(facilities, preference='availability'):
         availability = facility.get('availability_status', 'unknown')
         if availability == 'full':
             continue
-        av = 1.0 if availability == 'available' and facility.get('availability_reliable') else (0.45 if facility.get('approved') else 0.2)
+        if availability == 'available' and facility.get('availability_reliable'):
+            av = AVAILABILITY_VERIFIED
+        else:
+            av = AVAILABILITY_APPROVED if facility.get('approved') else AVAILABILITY_PUBLIC
         drive = facility.get('drive_minutes')
         walk = facility.get('walk_minutes')
         cost = facility.get('price_value')
         # Normalize with broad, documented comparison ranges; null values are neutral.
-        drive_score = max(0, 1 - float(drive) / 60) if drive is not None else .5
-        walk_score = max(0, 1 - float(walk) / 30) if walk is not None else .5
-        cost_score = max(0, 1 - float(cost) / 50) if cost is not None else .5
+        drive_score = _normalized(drive, DRIVE_MINUTES_CAP)
+        walk_score = _normalized(walk, WALK_MINUTES_CAP)
+        cost_score = _normalized(cost, COST_CAP)
         score = 100 * (weights['availability'] * av + weights['drive'] * drive_score + weights['walk'] * walk_score + weights['cost'] * cost_score)
         eligible.append({**facility, 'recommendation_score': round(score, 1), 'recommendation_reason': _reason(facility, availability)})
     return sorted(eligible, key=lambda x: (-x['recommendation_score'], x.get('drive_minutes') is None, x.get('drive_minutes') or 0, x.get('name', '').casefold()))

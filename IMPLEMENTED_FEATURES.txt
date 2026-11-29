@@ -63,7 +63,7 @@ HISTORY AND ANALYTICS
 
 TESTED IN THIS PROJECT ENVIRONMENT
 ----------------------------------
-- Automated test suite: 10 tests passed.
+- Automated test suite: 71 tests passed (python -m pytest -q).
 - Python source compilation passed.
 - JavaScript syntax checks passed.
 - Flask app started; login and registration returned HTTP 200.

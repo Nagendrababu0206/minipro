@@ -5,6 +5,12 @@ from occupancy import summarize
 class ModelUnavailable(RuntimeError): pass
 
 class ParkingDetector:
+    # PKLot-style bays become very small when a full 5K camera frame is
+    # squeezed into YOLO's 640px default. Overlapping crops preserve bay detail.
+    TILE_SIZE = 1920
+    TILE_OVERLAP = 0.25
+    INFERENCE_SIZE = 1280
+
     def __init__(self, weights, confidence=.35):
         self.weights=Path(weights); self.confidence=float(confidence); self.model=None; self.status='Custom parking weights are not configured.'
         if not self.weights.is_file():
@@ -25,13 +31,23 @@ class ParkingDetector:
         import cv2
         image=cv2.imread(str(path))
         if image is None: raise ValueError('The uploaded file is not a readable image.')
-        result=self.model.predict(source=image,conf=self.confidence,verbose=False)[0]
+        detections=[]
+        height,width=image.shape[:2]
+        for x,y,crop in self._inference_crops(image):
+            result=self.model.predict(source=crop,conf=self.confidence,imgsz=self.INFERENCE_SIZE,verbose=False)[0]
+            for box in result.boxes:
+                cid=int(box.cls.item()); conf=float(box.conf.item())
+                xy=[int(v) for v in box.xyxy[0].tolist()]
+                xy=[xy[0]+x,xy[1]+y,xy[2]+x,xy[3]+y]
+                detections.append({'class_id':cid,'confidence':conf,'bbox':xy})
+
+        # Adjacent crops overlap so a bay near an edge may appear twice. Keep
+        # the strongest prediction and suppress only highly overlapping boxes.
         slots=[]; annotated=image.copy()
-        for box in result.boxes:
-            cid=int(box.cls.item()); label=self.names.get(cid,'unknown'); conf=float(box.conf.item())
-            xy=[int(v) for v in box.xyxy[0].tolist()]
-            # Remove near-identical bay boxes even if the model emitted competing classes.
-            if any(self._iou(xy, existing['bbox']) >= .75 for existing in slots): continue
+        for detection in sorted(detections,key=lambda item:item['confidence'],reverse=True):
+            cid=detection['class_id']; conf=detection['confidence']; xy=detection['bbox']
+            if any(self._iou(xy, existing['bbox']) >= .55 for existing in slots): continue
+            label=self.names.get(cid,'unknown')
             if label in ('vacant','empty','free'): state='VACANT'; color=(104,173,46)
             elif label in ('occupied','full'): state='OCCUPIED'; color=(74,74,217)
             else: state='UNCERTAIN'; color=(40,165,240)
@@ -46,6 +62,21 @@ class ParkingDetector:
             cv2.putText(annotated,label_text,(tx+4,ty-3),font,scale,color,thickness,cv2.LINE_AA)
         Path(out_path).parent.mkdir(parents=True,exist_ok=True); cv2.imwrite(str(out_path),annotated)
         return summarize(slots)
+
+    def _inference_crops(self,image):
+        """Yield (x, y, crop) crops; use one image for normal camera sizes."""
+        height,width=image.shape[:2]
+        if max(height,width)<=self.TILE_SIZE:
+            return [(0,0,image)]
+        stride=max(1,int(self.TILE_SIZE*(1-self.TILE_OVERLAP)))
+        def starts(length):
+            if length<=self.TILE_SIZE: return [0]
+            positions=list(range(0,length-self.TILE_SIZE+1,stride))
+            edge=length-self.TILE_SIZE
+            if positions[-1]!=edge: positions.append(edge)
+            return positions
+        return [(x,y,image[y:min(y+self.TILE_SIZE,height),x:min(x+self.TILE_SIZE,width)])
+                for y in starts(height) for x in starts(width)]
     @staticmethod
     def _iou(a,b):
         x1=max(a[0],b[0]); y1=max(a[1],b[1]); x2=min(a[2],b[2]); y2=min(a[3],b[3])

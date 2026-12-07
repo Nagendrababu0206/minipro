@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 from alternatives import occupancy_status, facility_availability, rank_facilities
 from app import create_app
+from storage import JsonStore
+from werkzeug.security import generate_password_hash
 
 
 def test_primary_is_full_only_when_recent_and_reliable():
@@ -40,14 +42,14 @@ def test_ranking_preferences_unknown_cost_and_exclusions():
 
 
 def test_authenticated_admin_can_add_authorized_overflow_and_api_hides_unapproved(tmp_path):
+    data_dir=tmp_path/'data'; store=JsonStore(data_dir)
+    store.add_user({'id':'known-admin','username':'admin','email':'admin@example.com','password_hash':generate_password_hash('long-password')})
     app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'ADMIN_USERNAME': 'admin',
-                      'WEIGHTS': str(tmp_path/'missing.pt'), 'DATA_DIR': tmp_path/'data',
+                      'WEIGHTS': str(tmp_path/'missing.pt'), 'DATA_DIR': data_dir,
                       'UPLOAD_DIR': tmp_path/'uploads', 'RESULT_DIR': tmp_path/'results',
                       'GOOGLE_MAPS_BROWSER_KEY': ''})
     c = app.test_client()
     import re
-    page = c.get('/register'); csrf = re.search(rb'name="_csrf" value="([^"]+)', page.data).group(1).decode()
-    c.post('/register', data={'_csrf': csrf, 'username': 'admin', 'email': 'admin@example.com', 'password': 'long-password'})
     page = c.get('/login'); csrf = re.search(rb'name="_csrf" value="([^"]+)', page.data).group(1).decode()
     c.post('/login', data={'_csrf': csrf, 'identity': 'admin', 'password': 'long-password'})
     page = c.get('/admin/overflow'); assert page.status_code == 200
@@ -62,6 +64,11 @@ def test_authenticated_admin_can_add_authorized_overflow_and_api_hides_unapprove
     assert data['maps_configured'] is False
     assert len(data['overflow_facilities']) == 1
     assert data['overflow_facilities'][0]['availability']['status'] == 'available'
+    assert 'updated_by' not in data['overflow_facilities'][0]
+    facility_id=data['overflow_facilities'][0]['id']
+    edit=c.get(f'/admin/overflow?edit={facility_id}')
+    assert edit.status_code==200 and b'Update facility' in edit.data and b'Authorized lot' in edit.data
+    assert b'Manage approved overflow lots' in c.get('/settings').data
 
 
 
@@ -74,3 +81,16 @@ def test_map_fallback_copy_and_radius_limit_are_present():
     assert 'Directions failed. Check Routes API access.' in js
     assert '50 km maximum' in js and '50000' in dashboard
     assert '.verified' in css and '.unknown' in css and '.unavailable' in css
+
+
+def test_username_registered_after_admin_snapshot_cannot_claim_admin(tmp_path):
+    import re
+    app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'ADMIN_USERNAME': 'admin',
+                      'WEIGHTS': str(tmp_path/'missing.pt'), 'DATA_DIR': tmp_path/'data',
+                      'UPLOAD_DIR': tmp_path/'uploads', 'RESULT_DIR': tmp_path/'results'})
+    c = app.test_client()
+    page=c.get('/register'); csrf=re.search(rb'name="_csrf" value="([^"]+)',page.data).group(1).decode()
+    c.post('/register',data={'_csrf':csrf,'username':'admin','email':'admin@example.com','password':'long-password'})
+    page=c.get('/login'); csrf=re.search(rb'name="_csrf" value="([^"]+)',page.data).group(1).decode()
+    c.post('/login',data={'_csrf':csrf,'identity':'admin','password':'long-password'})
+    assert c.get('/admin/overflow').status_code==403

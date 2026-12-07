@@ -23,6 +23,8 @@ def create_app(test_config=None):
     store=JsonStore(Path(app.config['DATA_DIR']))
     detector=ParkingDetector(app.config['WEIGHTS'], app.config['CONFIDENCE'])
     app.extensions['pv_store']=store; app.extensions['pv_detector']=detector
+    configured_admin=store.user_by_name(app.config.get('ADMIN_USERNAME','')) if app.config.get('ADMIN_USERNAME') else None
+    app.extensions['pv_admin_user_id']=configured_admin.get('id') if configured_admin else None
     @app.before_request
     def protect_posts():
         if request.method=='POST':
@@ -43,14 +45,14 @@ def create_app(test_config=None):
         @wraps(fn)
         @login_required
         def wrapped(*a,**kw):
-            admin=app.config.get('ADMIN_USERNAME','')
-            if not admin or session.get('username','').casefold()!=admin.casefold(): abort(403)
+            admin_id=app.extensions.get('pv_admin_user_id')
+            if not admin_id or session.get('user_id')!=admin_id: abort(403)
             return fn(*a,**kw)
         return wrapped
     app.jinja_env.globals['model_ready']=lambda: detector.ready
     app.jinja_env.globals['model_status']=lambda: detector.status
     @app.context_processor
-    def maps_context(): return {'maps_configured':bool(app.config['GOOGLE_MAPS_BROWSER_KEY']), 'maps_browser_key':app.config['GOOGLE_MAPS_BROWSER_KEY'], 'is_admin':bool(app.config.get('ADMIN_USERNAME')) and session.get('username','').casefold()==app.config.get('ADMIN_USERNAME','').casefold()}
+    def maps_context(): return {'maps_configured':bool(app.config['GOOGLE_MAPS_BROWSER_KEY']), 'maps_browser_key':app.config['GOOGLE_MAPS_BROWSER_KEY'], 'is_admin':bool(app.extensions.get('pv_admin_user_id')) and session.get('user_id')==app.extensions.get('pv_admin_user_id')}
 
     @app.get('/')
     def home(): return redirect(url_for('dashboard') if 'user_id' in session else url_for('login'))

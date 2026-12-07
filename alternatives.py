@@ -70,7 +70,7 @@ def rank_facilities(facilities, preference='availability'):
     weights = PREFERENCE_WEIGHTS.get(preference, PREFERENCE_WEIGHTS['availability'])
     eligible = []
     for facility in facilities:
-        if (not facility.get('approved', True) and not facility.get('public_listing', False)) or facility.get('business_status') in ('CLOSED_PERMANENTLY', 'CLOSED_TEMPORARILY') or facility.get('operating_status') == 'closed':
+        if (not facility.get('approved', False) and not facility.get('public_listing', False)) or facility.get('business_status') in ('CLOSED_PERMANENTLY', 'CLOSED_TEMPORARILY') or facility.get('operating_status') == 'closed':
             continue
         availability = facility.get('availability_status', 'unknown')
         if availability == 'full':

@@ -1,8 +1,8 @@
 import pytest
 
-from app import ConfigError, create_app
+from parkvision import ConfigError, create_app
 from conftest import PASSWORD, csrf_token, login, register, sign_in
-from security import LoginThrottle, safe_next_url
+from parkvision.security import LoginThrottle, safe_next_url
 
 
 class FakeClock:
@@ -105,10 +105,67 @@ def test_non_admin_cannot_open_overflow_admin(make_app):
     assert client.get('/admin/overflow').status_code == 403
 
 
-def test_invalid_confidence_environment_value_fails_clearly(monkeypatch, tmp_path):
+def test_invalid_confidence_environment_value_fails_clearly(tmp_path):
     for bad in ('abc', '1.5', '-0.1'):
-        monkeypatch.setenv('PARKVISION_CONFIDENCE', bad)
         with pytest.raises(ConfigError, match='PARKVISION_CONFIDENCE'):
             create_app({'TESTING': True, 'SECRET_KEY': 's', 'DATA_DIR': tmp_path / 'd',
                         'UPLOAD_DIR': tmp_path / 'u', 'RESULT_DIR': tmp_path / 'r',
-                        'WEIGHTS': str(tmp_path / 'missing.pt')})
+                        'WEIGHTS': str(tmp_path / 'missing.pt')}, env={'PARKVISION_CONFIDENCE': bad})
+
+
+# ---- findings from the independent audit ----
+
+def test_admin_username_cannot_be_claimed_through_open_registration(make_app):
+    app = make_app(ADMIN_USERNAME='boss')
+    client = app.test_client()
+    page = client.post('/register', data={'_csrf': csrf_token(client, '/register'), 'username': 'BOSS',
+                                          'email': 'x@example.com', 'password': PASSWORD})
+    assert page.status_code == 200 and b'reserved' in page.data
+    assert app.extensions['pv_store'].user_count() == 0
+
+
+def test_username_containing_at_sign_is_rejected_and_email_login_wins(make_app):
+    app = make_app()
+    client = app.test_client()
+    page = client.post('/register', data={'_csrf': csrf_token(client, '/register'), 'username': 'victim@e.com',
+                                          'email': 'evil@e.com', 'password': PASSWORD})
+    assert b'no @' in page.data and app.extensions['pv_store'].user_count() == 0
+    # An older account whose username looks like another user's email must not capture that user's sign-in.
+    from werkzeug.security import generate_password_hash
+    store = app.extensions['pv_store']
+    for ident, name, email in (('1', 'victim@e.com', 'evil@e.com'), ('2', 'victim', 'victim@e.com')):
+        store.add_user({'id': ident, 'username': name, 'email': email, 'created_at': '',
+                        'password_hash': generate_password_hash(PASSWORD)})
+    client.post('/login', data={'_csrf': csrf_token(client, '/login'), 'identity': 'victim@e.com', 'password': PASSWORD})
+    with client.session_transaction() as sess:
+        assert sess['user_id'] == '2'
+
+
+def test_unknown_post_path_is_404_not_a_csrf_400(make_app):
+    client = make_app().test_client()
+    assert client.post('/api/v1/nope').status_code == 404 and client.post('/nope').status_code == 404
+
+
+def test_extreme_analytics_dates_do_not_crash(make_app):
+    client = sign_in(make_app().test_client())
+    for value in ('9999-12-31T23:59:59-12:00', '0001-01-01T00:00:00+14:00', 'garbage'):
+        assert client.get('/analytics', query_string={'future': value}).status_code == 200
+
+
+def test_huge_capacity_is_rejected_cleanly(make_app):
+    app = make_app(ADMIN_USERNAME='boss')
+    client = sign_in(app.test_client(), 'boss')
+    page = client.post('/admin/lots', data={'_csrf': csrf_token(client, '/admin/lots'), 'name': 'L', 'address': 'a',
+                                            'latitude': '1', 'longitude': '2', 'capacity': str(10 ** 30)}, follow_redirects=True)
+    assert page.status_code == 200 and app.extensions['pv_store'].lots() == []
+
+
+def test_csv_download_name_is_ascii_for_non_latin_lot_names(make_app):
+    app = make_app(ADMIN_USERNAME='boss')
+    client = sign_in(app.test_client(), 'boss')
+    client.post('/admin/lots', data={'_csrf': csrf_token(client, '/admin/lots'), 'name': '停车场 Café', 'address': 'a',
+                                     'latitude': '1', 'longitude': '2'})
+    lot = app.extensions['pv_store'].lots()[0]
+    disposition = client.get(f'/lots/{lot["id"]}/export.csv').headers['Content-Disposition']
+    disposition.encode('latin-1')  # would raise UnicodeEncodeError under a real WSGI server
+    assert 'caf' in disposition

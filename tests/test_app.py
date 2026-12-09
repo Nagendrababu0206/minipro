@@ -1,9 +1,8 @@
 import json
 import io
-from app import create_app
-from storage import JsonStore
-from detector import ParkingDetector
-from occupancy import summarize
+from parkvision import create_app
+from parkvision.detector import ParkingDetector
+from parkvision.occupancy import summarize
 
 def client(tmp_path, **extra):
     config={'TESTING':True,'SECRET_KEY':'test-secret','DATA_DIR':tmp_path/'data','UPLOAD_DIR':tmp_path/'uploads','RESULT_DIR':tmp_path/'results','WEIGHTS':str(tmp_path/'missing.pt')}
@@ -20,8 +19,8 @@ def test_registration_hash_and_login(tmp_path):
     c=client(tmp_path); csrf=token(c)
     r=c.post('/register',data={'_csrf':csrf,'username':'driver1','email':'d@example.com','password':'a-long-password'},follow_redirects=True)
     assert r.status_code==200 and b'Account created' in r.data
-    users=json.loads((tmp_path/'data'/'users.json').read_text())
-    assert users[0]['password_hash']!='a-long-password'
+    stored=c.application.extensions['pv_store'].user_by_name('driver1')
+    assert stored['password_hash']!='a-long-password' and stored['password_hash'].startswith(('scrypt:','pbkdf2:'))
     csrf=token(c,'/login'); r=c.post('/login',data={'_csrf':csrf,'identity':'driver1','password':'a-long-password'},follow_redirects=True)
     assert b'Your parking intelligence workspace' in r.data or b'Good to see you' in r.data
 
@@ -56,13 +55,6 @@ def test_analysis_detail_exposes_controls_for_actual_slot_boxes(tmp_path):
     c.application.extensions['pv_store'].add_analysis({'id':'analysis1','user_id':user_id,'timestamp':'2026-10-11T12:00:00+00:00','processing_time':.5,'original_image':'original.jpg','annotated_image':'result.jpg','total_spaces':1,'vacant_spaces':1,'occupied_spaces':0,'uncertain_spaces':0,'vacancy_percentage':100,'occupancy_percentage':0,'average_confidence':.91,'detected_slots':[{'slot_id':'P01','bbox':[4,5,80,90],'classification':'VACANT','confidence':.91,'recommended':True}]})
     page=c.get('/analysis/analysis1')
     assert page.status_code==200 and b'toggle-boxes' in page.data and b'P01 - VACANT' in page.data and b'slot_guidance.js' in page.data
-
-def test_storage_recovers_bad_json_and_filters_invalid_rows(tmp_path):
-    store=JsonStore(tmp_path)
-    (tmp_path/'analyses.json').write_text('{broken')
-    assert store.analyses('u')==[]
-    (tmp_path/'users.json').write_text('[null, {"username":"valid"}]')
-    assert store.user_by_name('valid')=={'username':'valid'}
 
 def test_duplicate_box_iou():
     assert ParkingDetector._iou([0,0,100,100],[5,5,95,95])>.75

@@ -2,7 +2,7 @@
 import threading
 from pathlib import Path
 
-from occupancy import OCCUPIED, UNCERTAIN, VACANT, summarize
+from .occupancy import OCCUPIED, UNCERTAIN, VACANT, summarize
 
 # Class names (lower-cased) that a compatible checkpoint may use.
 VACANT_LABELS = frozenset({'vacant', 'empty', 'free'})
@@ -15,6 +15,10 @@ DUPLICATE_IOU_THRESHOLD = .75
 # BGR colours for OpenCV drawing.
 STATE_COLORS = {VACANT: (104, 173, 46), OCCUPIED: (74, 74, 217), UNCERTAIN: (40, 165, 240)}
 LABEL_BACKGROUND = (28, 32, 38)
+
+
+class InvalidImageError(ValueError):
+    """The file could not be decoded as an image. The message is safe to show to the user."""
 
 
 class ModelUnavailable(RuntimeError):
@@ -69,7 +73,7 @@ class ParkingDetector:
         import cv2
         image = cv2.imread(str(path))
         if image is None:
-            raise ValueError('The uploaded file is not a readable image.')
+            raise InvalidImageError('The uploaded file is not a readable image.')
         with self._predict_lock:
             result = self.model.predict(source=image, conf=self.confidence, verbose=False)[0]
         slots = self._collect_slots(result)

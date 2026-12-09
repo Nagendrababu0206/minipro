@@ -1,8 +1,12 @@
 .venv/
 __pycache__/
+*.pyc
 .pytest_cache/
 .env
-data/*.json
+data/
 uploads/*
 results/*
+!uploads/.gitkeep
+!results/.gitkeep
 models/*.pt
+node_modules/

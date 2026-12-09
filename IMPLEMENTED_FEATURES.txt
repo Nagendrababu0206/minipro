@@ -79,3 +79,19 @@ SETUP REQUIRED FOR FULL EXTERNAL FEATURES
 - Configure GOOGLE_MAPS_BROWSER_KEY with a browser key restricted by HTTP
   referrer and by enabled Maps APIs. Google Maps requires billing and may incur
   charges. See README.md for setup instructions.
+
+
+==================== PHASE 3 (FINAL) ====================
+* Multi-lot monitoring: administrator registers lots (coordinates, capacity, timezone); each lot has live status.
+* Google Maps directions on every lot page: driving / walking / cycling / transit, route line, distance, time, step list,
+  with Google Maps / OpenStreetMap links as a keyless fallback.
+* Automatic re-routing: a full lot shows nearby places that can take cars, verified-available first, nearest first,
+  with "Show route here"; the page polls live status every 30 s and opens the panel when a lot becomes full.
+* "Find nearest lot with space" on the lots overview.
+* Busiest / quietest hours per lot (hour-of-day profile in the lot's own timezone), CSV export.
+* Camera API (`POST /api/v1/lots/<id>/observations`) with per-lot hashed API keys and atomic rate limiting; public read API.
+* Production: SQLite with migrations and WAL, automatic import of Phase 2 JSON data, validated configuration,
+  waitress / gunicorn / Docker, /healthz and /readyz, request-id logging, JSON errors for API paths, security headers.
+* Security review findings fixed: admin-name pre-registration, username/email sign-in confusion, non-ASCII CSV names,
+  date-overflow 500s, capacity overflow, internal error text leaks.
+* Tests: 163 backend, 7 JavaScript, 6 browser end-to-end (Google Maps stubbed).

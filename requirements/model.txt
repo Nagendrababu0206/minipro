@@ -1,0 +1,3 @@
+# Adds the YOLOv8 detector. Large download (PyTorch). Install after base.txt.
+-r base.txt
+ultralytics>=8.3,<9.0

@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from parkvision.detector import InvalidImageError
 from conftest import StubDetector, png_bytes, sign_in, csrf_token
 
 
@@ -49,7 +50,8 @@ def test_images_are_private_to_their_owner(make_app):
 
 @pytest.mark.parametrize('error, expected', [
     (RuntimeError('boom'), b'Image analysis failed'),
-    (ValueError('The uploaded file is not a readable image.'), b'not a readable image'),
+    (InvalidImageError('The uploaded file is not a readable image.'), b'not a readable image'),
+    (ValueError('/secret/path/best.pt exploded'), b'Image analysis failed'),
 ])
 def test_failed_analysis_reports_error_and_leaves_no_files(make_app, tmp_path, error, expected):
     client = sign_in(make_app(detector=StubDetector(error=error)).test_client())
@@ -123,12 +125,11 @@ def test_admin_form_rejects_invalid_values_and_saves_nothing(make_app, overrides
     assert app.extensions['pv_store'].overflow_facilities() == []
 
 
-def test_admin_form_saves_valid_facility_as_strict_json(make_app, tmp_path):
+def test_admin_form_saves_valid_facility(make_app):
     app = make_app(ADMIN_USERNAME='admin')
     client = sign_in(app.test_client(), 'admin')
     assert b'Overflow facility saved.' in post_facility(client, price_value='12.5').data
-    raw = (tmp_path / 'data' / 'overflow_facilities.json').read_text()
-    saved = json.loads(raw, parse_constant=lambda c: pytest.fail(f'{c} written to JSON'))[0]
+    saved = app.extensions['pv_store'].overflow_facilities()[0]
     assert saved['price_value'] == 12.5 and saved['occupancy_updated_at'] and saved['updated_by'] == 'admin'
 
 

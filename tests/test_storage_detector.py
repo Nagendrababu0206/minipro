@@ -5,47 +5,9 @@ import cv2
 import numpy as np
 import pytest
 
-from alternatives import parse_timestamp
-from detector import ModelUnavailable, ParkingDetector
-from occupancy import summarize
-from storage import JsonStore
-
-
-# ---- JsonStore: never silently destroy a damaged file ----
-
-def test_write_after_corruption_keeps_a_backup_instead_of_wiping_data(tmp_path):
-    store = JsonStore(tmp_path)
-    (tmp_path / 'users.json').write_text('[{"username": "alice"')  # truncated JSON
-    assert store.users() == []  # reads still look empty...
-    assert (tmp_path / 'users.json').read_text() == '[{"username": "alice"'  # ...and do not touch the file
-
-    store.add_user({'username': 'bob'})
-    assert [u['username'] for u in store.users()] == ['bob']
-    (backup,) = tmp_path.glob('users.json.corrupt-*')
-    assert backup.read_text() == '[{"username": "alice"'  # the original bytes are recoverable
-
-
-def test_non_list_json_is_also_quarantined(tmp_path):
-    store = JsonStore(tmp_path)
-    (tmp_path / 'analyses.json').write_text('{"not": "a list"}')
-    store.add_analysis({'id': 'a', 'user_id': 'u'})
-    assert len(list(tmp_path.glob('analyses.json.corrupt-*'))) == 1
-
-
-def test_healthy_file_is_never_quarantined(tmp_path):
-    store = JsonStore(tmp_path)
-    store.add_user({'username': 'a'})
-    store.add_user({'username': 'b'})
-    assert len(store.users()) == 2 and list(tmp_path.glob('*.corrupt-*')) == []
-
-
-def test_retention_returns_only_the_owners_oldest_rows(tmp_path):
-    store = JsonStore(tmp_path)
-    store.add_analysis({'id': 'other', 'user_id': 'o'})
-    for i in range(3):
-        removed = store.add_analysis({'id': f'm{i}', 'user_id': 'me'}, keep=2)
-    assert [r['id'] for r in removed] == ['m0']
-    assert [r['id'] for r in store.analyses('me')] == ['m2', 'm1'] and len(store.analyses('o')) == 1
+from parkvision.alternatives import parse_timestamp
+from parkvision.detector import InvalidImageError, ModelUnavailable, ParkingDetector
+from parkvision.occupancy import summarize
 
 
 # ---- summarize ----
@@ -146,5 +108,5 @@ def test_detector_raises_value_error_for_unreadable_image(monkeypatch, weights, 
     install_fake_yolo(monkeypatch, {0: 'vacant', 1: 'occupied'})
     bad = tmp_path / 'bad.png'
     bad.write_bytes(b'garbage')
-    with pytest.raises(ValueError, match='not a readable image'):
+    with pytest.raises(InvalidImageError, match='not a readable image'):
         ParkingDetector(weights).analyze(bad, tmp_path / 'out.jpg')

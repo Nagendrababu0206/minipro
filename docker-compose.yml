@@ -1,0 +1,17 @@
+services:
+  parkvision:
+    build:
+      context: .
+      args:
+        INSTALL_MODEL: "1"   # set to "0" for a model-free build (analysis then returns 503)
+    ports: ["8000:8000"]
+    env_file: .env           # copy .env.example to .env and fill it in
+    environment:
+      PARKVISION_ENV: production
+      PARKVISION_TRUSTED_PROXIES: "0"   # set to 1 when behind nginx/Caddy/a cloud load balancer
+    volumes:
+      - parkvision-data:/data
+      - ./models:/models:ro
+    restart: unless-stopped
+volumes:
+  parkvision-data:

@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from alternatives import occupancy_status, facility_availability, rank_facilities
-from app import create_app
+from parkvision.alternatives import occupancy_status, facility_availability, rank_facilities
+from parkvision import create_app
 
 
 def test_primary_is_full_only_when_recent_and_reliable():
@@ -44,12 +44,9 @@ def test_authenticated_admin_can_add_authorized_overflow_and_api_hides_unapprove
                       'WEIGHTS': str(tmp_path/'missing.pt'), 'DATA_DIR': tmp_path/'data',
                       'UPLOAD_DIR': tmp_path/'uploads', 'RESULT_DIR': tmp_path/'results',
                       'GOOGLE_MAPS_BROWSER_KEY': ''})
-    c = app.test_client()
     import re
-    page = c.get('/register'); csrf = re.search(rb'name="_csrf" value="([^"]+)', page.data).group(1).decode()
-    c.post('/register', data={'_csrf': csrf, 'username': 'admin', 'email': 'admin@example.com', 'password': 'long-password'})
-    page = c.get('/login'); csrf = re.search(rb'name="_csrf" value="([^"]+)', page.data).group(1).decode()
-    c.post('/login', data={'_csrf': csrf, 'identity': 'admin', 'password': 'long-password'})
+    from conftest import sign_in
+    c = sign_in(app.test_client(), 'admin')
     page = c.get('/admin/overflow'); assert page.status_code == 200
     csrf = re.search(rb'name="_csrf" value="([^"]+)', page.data).group(1).decode()
     c.post('/admin/overflow', data={'_csrf': csrf, 'name': 'Authorized lot', 'address': '1 Main St',
@@ -67,9 +64,9 @@ def test_authenticated_admin_can_add_authorized_overflow_and_api_hides_unapprove
 
 def test_map_fallback_copy_and_radius_limit_are_present():
     from pathlib import Path
-    js = (Path(__file__).parents[1] / 'static' / 'parking_map.js').read_text(encoding='utf-8-sig')
-    css = (Path(__file__).parents[1] / 'static' / 'style.css').read_text(encoding='utf-8-sig')
-    dashboard = (Path(__file__).parents[1] / 'templates' / 'dashboard.html').read_text(encoding='utf-8-sig')
+    js = (Path(__file__).parents[1] / 'parkvision' / 'static' / 'parking_map.js').read_text(encoding='utf-8-sig')
+    css = (Path(__file__).parents[1] / 'parkvision' / 'static' / 'style.css').read_text(encoding='utf-8-sig')
+    dashboard = (Path(__file__).parents[1] / 'parkvision' / 'templates' / 'dashboard.html').read_text(encoding='utf-8-sig')
     assert 'No nearby facilities were returned' in js
     assert 'Directions failed. Check Routes API access.' in js
     assert '50 km maximum' in js and '50000' in dashboard

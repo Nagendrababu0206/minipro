@@ -16,3 +16,14 @@
 @media(max-width:650px){.overflow-form{grid-template-columns:1fr}.overflow-form .wide{grid-column:auto}.facility-admin{align-items:flex-start;flex-wrap:wrap}.map-controls{gap:8px}}
 .mobility-note{padding:10px 12px;border-left:3px solid #aab1b8;background:#f5f6f7;color:#69737c;font-size:10px;line-height:1.5}.primary-status-pill.state-full{background:#fff0f0;color:#a83939}.primary-status-pill.state-available{background:#e9f7ee;color:#247a47}.primary-status-pill.state-stale,.primary-status-pill.state-unavailable{background:#fff5dd;color:#85601e}
 .place-row.verified{border-left:3px solid var(--green)}.place-row.unknown{border-left:3px solid #e4a12a}.place-row.unavailable{border-left:3px solid var(--red)}
+
+/* ---- Phase 3: live lots, directions and administration ---- */
+.inline-form{display:inline;margin:0}.inline-form .logout{background:none;border:0;color:#b9630d;cursor:pointer;font:inherit;padding:0}.inline-form .logout:hover{text-decoration:underline}
+.button.danger{background:#fff;border:1px solid #e5b8b8;color:#a83a3a}.head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.head-actions form{margin:0}
+.status-pill{font:600 10px 'DM Mono',monospace;letter-spacing:.04em;white-space:nowrap}.state-available{background:#eaf7ef;border-color:#bfe3cc;color:#1f7a45}.state-full,.state-closed{background:#fdeeee;border-color:#f0c4c4;color:#a83a3a}.state-stale,.state-unknown,.state-unavailable{background:#fff6e6;border-color:#f1dcb4;color:#8a5a12}.state-unauthorized{background:#f1f3f5;color:#68727d}
+.lot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:17px;margin-top:17px}.lot-card .big-number{font-size:22px;margin:12px 0}.compact-grid{grid-template-columns:1fr;gap:0;margin-top:8px}.alt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.lots-map{width:100%;height:360px;background:#edf0f2;border:1px solid var(--line);margin-top:13px}.lots-map[hidden]{display:none}.route-steps{max-height:240px;overflow:auto;line-height:1.7;padding-left:22px;font-size:12px}
+.reroute{border-left:3px solid var(--red)}.alt-card{padding:13px 0;border-bottom:1px solid var(--line)}.alt-card:last-child{border-bottom:0}.alt-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.inline-upload{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:14px;font-size:12px}.sparkline{width:100%;max-width:340px;height:60px;background:#fafbfc;border:1px solid var(--line)}.lot-image{width:100%;margin-top:12px;background:#171b22}
+.key-reveal{border-left:3px solid var(--orange);background:#fffaf2}.key-form{display:flex;gap:8px;margin-top:10px}.key-form input{padding:9px;border:1px solid #d9dee3;border-radius:2px;flex:1;max-width:280px}
+@media(max-width:720px){.lots-map{height:260px}.sidebar nav a{font-size:0}}

@@ -5,8 +5,8 @@ import cv2
 import numpy as np
 import pytest
 
-from app import create_app
-from occupancy import summarize
+from parkvision import create_app
+from parkvision.occupancy import summarize
 
 PASSWORD = 'long-password-1'
 
@@ -48,6 +48,14 @@ def csrf_token(client, path):
 
 
 def register(client, username='driver', password=PASSWORD):
+    admin = client.application.config['ADMIN_USERNAME']
+    if admin and username.casefold() == admin.casefold():  # reserved name: create it the way the CLI does
+        from werkzeug.security import generate_password_hash
+        from parkvision.util import now
+        client.application.extensions['pv_store'].add_user({
+            'id': 'admin-' + username, 'username': username, 'email': f'{username}@example.com',
+            'password_hash': generate_password_hash(password), 'created_at': now()})
+        return
     client.post('/register', data={'_csrf': csrf_token(client, '/register'), 'username': username,
                                    'email': f'{username}@example.com', 'password': password})
 

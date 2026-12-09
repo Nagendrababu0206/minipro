@@ -1,7 +1,7 @@
 """Guards for front-end bugs that a Python-only suite would never notice."""
 from pathlib import Path
 
-STATIC = Path(__file__).parents[1] / 'static'
+STATIC = Path(__file__).parents[1] / 'parkvision' / 'static'
 
 
 def test_card_lookup_does_not_use_css_escape_with_get_element_by_id():
